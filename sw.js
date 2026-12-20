@@ -1,4 +1,4 @@
-const CACHE='gif-discord-v2';
+const CACHE='gif-discord-v4';
 const ASSETS=['./','./index.html','./style.css','./codec.js','./apng.js','./app.js','./manifest.webmanifest'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));

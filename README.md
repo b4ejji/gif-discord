@@ -1,6 +1,6 @@
 # GIF Discord
 
-Ứng dụng web xử lý GIF trên thiết bị. Chọn Emoji để xuất GIF vuông tối đa 128 × 128 px, dưới 256.000 byte. Chọn Sticker để xuất APNG đúng 320 × 320 px, dưới 512.000 byte. Ảnh được căn giữa, giữ tỉ lệ và có thể có nền trong suốt. Khi cần, ứng dụng giảm màu, số khung hình hoặc kích thước nội dung.
+Ứng dụng web xử lý GIF và video trên thiết bị. Chọn Emoji để xuất GIF vuông tối đa 128 × 128 px, dưới 256.000 byte. Chọn Sticker để xuất GIF 320 × 320 px, dưới 512.000 byte hoặc tạo APNG cho Discord. GIF giữ số khung và thời gian từng khung. Video được lấy khung theo FPS đã chọn. Khi cần, ứng dụng giảm màu hoặc kích thước nội dung.
 
 ## Safari iPhone
 
@@ -14,4 +14,4 @@ Mở `Nen-GIF.html` bằng trình duyệt. Đây là bản độc lập. Sau khi
 
 ## Giới hạn
 
-File đầu vào tối đa 50 MB và 16 megapixel. Giới hạn này giúp tránh dùng quá nhiều bộ nhớ trên điện thoại. GIF phức tạp có thể giảm độ mượt hoặc độ nét khi nén.
+File đầu vào tối đa 50 MB. GIF tối đa 16 megapixel và 5.000 khung. Video cần định dạng trình duyệt đọc được và tối đa 5.000 khung ở FPS đã chọn. Nếu không thể đạt giới hạn dung lượng với đủ khung, ứng dụng báo lỗi.

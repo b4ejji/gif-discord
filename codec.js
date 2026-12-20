@@ -20,7 +20,7 @@ const GifCodec = (() => {
         if(label===0xf9) {
           const size=u8(); if(size!==4) throw Error('Thông tin GIF không hợp lệ.');
           const f=u8(),delay=u16(),t=u8(); u8();
-          control={delay:Math.max(delay,2),disposal:(f>>2)&7,transparent:f&1?t:-1};
+          control={delay,disposal:(f>>2)&7,transparent:f&1?t:-1};
         } else blocks();
       } else if(tag===0x2c) {
         const x=u16(),y=u16(),w=u16(),h=u16(),f=u8();
@@ -124,8 +124,8 @@ const GifCodec = (() => {
     if(pal.length===1) pal.push([0,0,0]);
     return pal;
   }
-  function encode(width,height,images,delays,maxColors) {
-    const pal=quantize(images,maxColors-1);
+  async function encode(width,height,images,delays,maxColors,paletteImages=images,limit=Infinity,active=()=>true) {
+    const pal=quantize(paletteImages,maxColors-1);
     const bits=Math.max(1,Math.ceil(Math.log2(pal.length))),tableSize=1<<bits,min=Math.max(2,bits);
     const out=[],put=(...v)=>out.push(...v),word=n=>put(n&255,(n>>8)&255),ascii=s=>{for(const c of s) put(c.charCodeAt(0));};
     ascii('GIF89a');word(width);word(height);put(0x80|0x70|(bits-1),0,0);
@@ -143,9 +143,10 @@ const GifCodec = (() => {
       cache[k]=best;return best;
     }
     for(let f=0;f<images.length;f++) {
+      if(!active()) throw Error('Đã hủy.');
       const data=images[f],indices=new Uint8Array(width*height);
       for(let i=0,j=0;i<data.length;i+=4,j++) if(data[i+3]>=128) indices[j]=nearest(data[i],data[i+1],data[i+2]);
-      put(0x21,0xf9,4,0x09);word(Math.min(65535,Math.max(2,delays[f])));put(0,0);
+      put(0x21,0xf9,4,0x09);word(Math.min(65535,Math.max(0,delays[f])));put(0,0);
       put(0x2c);word(0);word(0);word(width);word(height);put(0,min);
       const compressed=lzw(indices,min);
       for(let i=0;i<compressed.length;i+=255) {
@@ -153,6 +154,8 @@ const GifCodec = (() => {
         for(let j=0;j<n;j++) put(compressed[i+j]);
       }
       put(0);
+      if(out.length>=limit) return null;
+      if(f%16===0) await new Promise(resolve=>setTimeout(resolve,0));
     }
     put(0x3b);return Uint8Array.from(out);
   }
