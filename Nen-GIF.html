@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#f7f7f5">
+  
+  <title>GIF Discord</title>
+  <style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#171717;background:#f7f7f5;color-scheme:light dark;--muted:#626262;--line:#d4d4d0;--surface:#fff;--button:#252525;--button-text:#fff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;padding:max(28px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+main{max-width:680px;margin:0 auto}
+h1{font-size:clamp(30px,7vw,42px);letter-spacing:-.045em;line-height:1.12;margin:0;font-weight:700}
+.intro,.foot{color:var(--muted);line-height:1.5}
+.intro{font-size:16px;margin:9px 0 24px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,4vw,24px)}
+.drop{border:1px dashed var(--line);border-radius:12px;min-height:155px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;text-align:center;padding:18px}
+.drop.drag{border-color:var(--button);background:#8881}
+.drop strong{font-size:18px}.drop span,.foot,article p{color:var(--muted);font-size:14px;line-height:1.5}
+.pick,.download{display:inline-flex;align-items:center;justify-content:center;background:var(--button);color:var(--button-text);border-radius:10px;padding:11px 18px;font-weight:600;cursor:pointer;text-decoration:none;min-height:46px}
+.pick{position:relative;margin-top:5px;overflow:hidden}.pick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font-size:16px}
+.pick:focus-within,.download:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+#status{font-size:14px;color:var(--muted);line-height:1.5;margin:12px 0 0;min-height:1em}
+progress{width:100%;accent-color:var(--button);margin-top:8px}
+.previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+article{min-width:0}h2{font-size:15px;margin:0 0 8px;font-weight:600}
+.preview{aspect-ratio:1;border:1px solid var(--line);border-radius:10px;display:grid;place-items:center;overflow:hidden;background-color:#eee;background-image:conic-gradient(#ddd 25%,transparent 0 50%,#ddd 0 75%,transparent 0);background-size:16px 16px}
+.preview img{width:100%;height:100%;object-fit:contain}article p{margin:7px 0;overflow-wrap:anywhere}
+.download{width:100%;margin-top:12px}[hidden]{display:none!important}.foot{margin:14px 2px}
+@media(prefers-color-scheme:dark){:root{color:#ededed;background:#171717;--muted:#aaa;--line:#414141;--surface:#222;--button:#eee;--button-text:#171717}}
+
+</style>
+  
+  
+</head>
+<body>
+  <main>
+    <h1>GIF Discord</h1>
+    <p class="intro">Chuyển GIF thành emoji động tối đa 128 × 128 px, dưới 256 KB.</p>
+    <section class="panel">
+      <div id="drop" class="drop">
+        <strong>Chọn ảnh động</strong>
+        <span>File được xử lý trên thiết bị</span>
+        <label class="pick">Chọn file GIF<input id="file" type="file" accept="image/gif,.gif"></label>
+      </div>
+      <p id="status" role="status" aria-live="polite"></p>
+      <progress id="progress" max="100" value="0" hidden></progress>
+      <div id="previews" hidden>
+        <div class="previews">
+          <article><h2>Trước khi nén</h2><div class="preview"><img id="before" alt="GIF gốc"></div><p id="beforeInfo"></p></article>
+          <article><h2>Sau khi nén</h2><div class="preview"><img id="after" alt="GIF đã nén"></div><p id="afterInfo"></p></article>
+        </div>
+        <a id="download" class="download" download hidden>Tải GIF đã nén</a>
+      </div>
+    </section>
+    <p class="foot">Ảnh được căn giữa và giữ tỉ lệ. GIF nhiều chi tiết có thể cần giảm màu hoặc số khung hình.</p>
+  </main>
+<script>
+/* GIF reader and writer. All processing stays in the browser. */
+const GifCodec = (() => {
+  function parse(bytes) {
+    let p=0;
+    const u8=()=>{ if(p>=bytes.length) throw Error('GIF bị thiếu dữ liệu.'); return bytes[p++]; };
+    const u16=()=>u8() | (u8()<<8);
+    const str=n=>String.fromCharCode(...Array.from({length:n},u8));
+    const palette=n=>{const a=new Uint8Array(n*3); for(let i=0;i<a.length;i++) a[i]=u8(); return a;};
+    const blocks=()=>{const chunks=[]; let n,total=0; while((n=u8())) {if(p+n>bytes.length) throw Error('GIF bị thiếu dữ liệu.'); chunks.push(bytes.subarray(p,p+n)); p+=n; total+=n;} const out=new Uint8Array(total); let i=0; for(const c of chunks){out.set(c,i);i+=c.length;} return out;};
+    if(!['GIF87a','GIF89a'].includes(str(6))) throw Error('File không phải GIF.');
+    const width=u16(),height=u16(),flags=u8(),background=u8(); u8();
+    if(!width || !height || width*height>16777216) throw Error('Kích thước GIF quá lớn (tối đa 16 megapixel).');
+    const global=flags&128 ? palette(1<<((flags&7)+1)) : null;
+    const frames=[]; let control={delay:10,disposal:0,transparent:-1};
+    while(p<bytes.length) {
+      const tag=u8();
+      if(tag===0x3b) break;
+      if(tag===0x21) {
+        const label=u8();
+        if(label===0xf9) {
+          const size=u8(); if(size!==4) throw Error('Thông tin GIF không hợp lệ.');
+          const f=u8(),delay=u16(),t=u8(); u8();
+          control={delay:Math.max(delay,2),disposal:(f>>2)&7,transparent:f&1?t:-1};
+        } else blocks();
+      } else if(tag===0x2c) {
+        const x=u16(),y=u16(),w=u16(),h=u16(),f=u8();
+        if(!w || !h || x+w>width || y+h>height) throw Error('Khung hình GIF không hợp lệ.');
+        const colors=f&128 ? palette(1<<((f&7)+1)) : global;
+        if(!colors) throw Error('GIF thiếu bảng màu.');
+        const min=u8(),data=blocks();
+        frames.push({x,y,w,h,interlaced:!!(f&64),colors,min,data,...control});
+        control={delay:10,disposal:0,transparent:-1};
+        if(frames.length>5000) throw Error('GIF có quá nhiều khung hình.');
+      } else throw Error('Cấu trúc GIF không hợp lệ.');
+    }
+    if(!frames.length) throw Error('GIF không có khung hình.');
+    return {width,height,global,background,frames};
+  }
+  function decode(data,min,expected) {
+    if(min<2 || min>8) throw Error('Dữ liệu LZW không hợp lệ.');
+    const clear=1<<min,end=clear+1,pre=new Uint16Array(4096),suf=new Uint8Array(4096),stack=new Uint8Array(4097),out=new Uint8Array(expected);
+    let pos=0,bit=0,bits=min+1,next=end+1,prev=-1,first=0;
+    function read() {let v=0; for(let k=0;k<bits;k++,bit++) {if((bit>>3)>=data.length) return -1; v|=((data[bit>>3]>>(bit&7))&1)<<k;} return v;}
+    while(pos<expected) {
+      let code=read(); if(code<0 || code===end) break;
+      if(code===clear) {bits=min+1;next=end+1;prev=-1;continue;}
+      const original=code; let top=0;
+      if(code===next && prev>=0) {stack[top++]=first;code=prev;}
+      else if(code>=next) throw Error('Dữ liệu LZW bị hỏng.');
+      while(code>=clear) {
+        if(code>=next || top>=4096) throw Error('Dữ liệu LZW bị hỏng.');
+        stack[top++]=suf[code];code=pre[code];
+      }
+      first=code;stack[top++]=first;
+      while(top && pos<expected) out[pos++]=stack[--top];
+      if(prev>=0 && next<4096) {
+        pre[next]=prev;suf[next]=first;next++;
+        if(next===(1<<bits) && bits<12) bits++;
+      }
+      prev=original;
+    }
+    if(pos!==expected) throw Error('Khung GIF bị thiếu dữ liệu.');
+    return out;
+  }
+  function lzw(indices,min) {
+    const clear=1<<min,end=clear+1,out=[];
+    let bits=min+1,next=clear+2,prev=false,buffer=0,used=0;
+    function emit(code) {
+      buffer|=code<<used;used+=bits;
+      while(used>=8) {out.push(buffer&255);buffer>>>=8;used-=8;}
+      if(code===clear) {bits=min+1;next=clear+2;prev=false;}
+      else if(code!==end) {
+        if(prev && next<4096) {next++;if(next===(1<<bits) && bits<12) bits++;}
+        prev=true;
+      }
+    }
+    emit(clear);
+    if(indices.length) {
+      let prefix=indices[0],free=clear+2;
+      const dict=new Map();
+      for(let i=1;i<indices.length;i++) {
+        const c=indices[i],key=prefix*256+c,found=dict.get(key);
+        if(found!==undefined) {prefix=found;continue;}
+        emit(prefix);
+        if(free<4096) dict.set(key,free++);
+        else {emit(clear);dict.clear();free=clear+2;}
+        prefix=c;
+      }
+      emit(prefix);
+    }
+    emit(end);if(used) out.push(buffer&255);
+    return Uint8Array.from(out);
+  }
+  function quantize(images,limit) {
+    const hist=new Uint32Array(32768);
+    for(const data of images) for(let i=0;i<data.length;i+=16) {
+      if(data[i+3]<128) continue;
+      hist[((data[i]>>3)<<10)|((data[i+1]>>3)<<5)|(data[i+2]>>3)]++;
+    }
+    const colors=[];
+    for(let k=0;k<hist.length;k++) if(hist[k]) colors.push({r:(k>>10)*8+4,g:((k>>5)&31)*8+4,b:(k&31)*8+4,n:hist[k]});
+    function box(list) {
+      const lo=[255,255,255],hi=[0,0,0];let n=0;
+      for(const c of list) {const v=[c.r,c.g,c.b];n+=c.n;for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],v[j]);hi[j]=Math.max(hi[j],v[j]);}}
+      const ranges=hi.map((v,j)=>v-lo[j]),axis=ranges.indexOf(Math.max(...ranges));
+      return {list,n,axis,score:ranges[axis]*Math.sqrt(n)};
+    }
+    const boxes=colors.length?[box(colors)]:[];
+    while(boxes.length<limit) {
+      let best=-1;
+      for(let i=0;i<boxes.length;i++) if(boxes[i].list.length>1 && (best<0 || boxes[i].score>boxes[best].score)) best=i;
+      if(best<0) break;
+      const b=boxes.splice(best,1)[0],key=['r','g','b'][b.axis];
+      b.list.sort((a,c)=>a[key]-c[key]);let sum=0,cut=1;
+      for(let i=0;i<b.list.length-1;i++){sum+=b.list[i].n;cut=i+1;if(sum>=b.n/2) break;}
+      boxes.push(box(b.list.slice(0,cut)),box(b.list.slice(cut)));
+    }
+    const pal=[[0,0,0]];
+    for(const b of boxes) {
+      let r=0,g=0,bl=0;
+      for(const c of b.list){r+=c.r*c.n;g+=c.g*c.n;bl+=c.b*c.n;}
+      pal.push([Math.round(r/b.n),Math.round(g/b.n),Math.round(bl/b.n)]);
+    }
+    if(pal.length===1) pal.push([0,0,0]);
+    return pal;
+  }
+  function encode(width,height,images,delays,maxColors) {
+    const pal=quantize(images,maxColors-1);
+    const bits=Math.max(1,Math.ceil(Math.log2(pal.length))),tableSize=1<<bits,min=Math.max(2,bits);
+    const out=[],put=(...v)=>out.push(...v),word=n=>put(n&255,(n>>8)&255),ascii=s=>{for(const c of s) put(c.charCodeAt(0));};
+    ascii('GIF89a');word(width);word(height);put(0x80|0x70|(bits-1),0,0);
+    for(let i=0;i<tableSize;i++) put(...(pal[i]||[0,0,0]));
+    put(0x21,0xff,11);ascii('NETSCAPE2.0');put(3,1,0,0,0);
+    const cache=new Int16Array(32768);cache.fill(-1);
+    function nearest(r,g,b) {
+      const k=((r>>3)<<10)|((g>>3)<<5)|(b>>3);
+      if(cache[k]>=0) return cache[k];
+      let best=1,dist=Infinity;
+      for(let i=1;i<pal.length;i++) {
+        const c=pal[i],d=(r-c[0])**2+(g-c[1])**2+(b-c[2])**2;
+        if(d<dist){dist=d;best=i;}
+      }
+      cache[k]=best;return best;
+    }
+    for(let f=0;f<images.length;f++) {
+      const data=images[f],indices=new Uint8Array(width*height);
+      for(let i=0,j=0;i<data.length;i+=4,j++) if(data[i+3]>=128) indices[j]=nearest(data[i],data[i+1],data[i+2]);
+      put(0x21,0xf9,4,0x09);word(Math.min(65535,Math.max(2,delays[f])));put(0,0);
+      put(0x2c);word(0);word(0);word(width);word(height);put(0,min);
+      const compressed=lzw(indices,min);
+      for(let i=0;i<compressed.length;i+=255) {
+        const n=Math.min(255,compressed.length-i);put(n);
+        for(let j=0;j<n;j++) put(compressed[i+j]);
+      }
+      put(0);
+    }
+    put(0x3b);return Uint8Array.from(out);
+  }
+  return {parse,decode,encode,lzw};
+})();
+if(typeof module!=='undefined' && module.exports) module.exports=GifCodec;
+
+const $=id=>document.getElementById(id);
+const LIMIT=256000;
+let beforeUrl=null,afterUrl=null,job=0;
+const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+const size=n=>n.toLocaleString('vi-VN')+' byte ('+(n/1000).toFixed(1)+' KB)';
+function status(text,progress=null) {
+  $('status').textContent=text;
+  $('progress').hidden=progress===null;
+  if(progress!==null) $('progress').value=progress;
+}
+function canvas(w,h) {
+  const c=document.createElement('canvas');c.width=w;c.height=h;return c;
+}
+function cleanup() {
+  if(beforeUrl) URL.revokeObjectURL(beforeUrl);
+  if(afterUrl) URL.revokeObjectURL(afterUrl);
+  beforeUrl=afterUrl=null;
+  $('previews').hidden=true;$('download').hidden=true;
+}
+function showResult(blob,fileName,meta) {
+  afterUrl=URL.createObjectURL(blob);
+  $('after').src=afterUrl;
+  $('afterInfo').textContent=size(blob.size)+' · '+meta;
+  $('download').href=afterUrl;
+  $('download').download=fileName.replace(/\.gif$/i,'')+'-nen.gif';
+  $('download').hidden=false;$('previews').hidden=false;
+}
+async function readFrames(g,active) {
+  const scale=Math.min(1,128/Math.max(g.width,g.height));
+  const w=Math.max(1,Math.round(g.width*scale)),h=Math.max(1,Math.round(g.height*scale));
+  const side=Math.max(w,h);
+  const maxFrames=Math.max(1,Math.min(120,Math.floor(96*1024*1024/(side*side*4))));
+  const count=Math.min(g.frames.length,maxFrames);
+  const picks=new Set(Array.from({length:count},(_,i)=>Math.floor(i*g.frames.length/count)));
+  const full=canvas(g.width,g.height),ctx=full.getContext('2d',{willReadFrequently:true});
+  const small=canvas(side,side),sc=small.getContext('2d',{willReadFrequently:true});
+  const patch=canvas(1,1),pc=patch.getContext('2d');
+  const images=[],delays=[];
+  const bg=g.global && g.background*3+2<g.global.length ?
+    'rgb('+Array.from(g.global.slice(g.background*3,g.background*3+3)).join(',')+')':null;
+  if(bg && g.frames[0].transparent<0) {ctx.fillStyle=bg;ctx.fillRect(0,0,g.width,g.height);}
+  for(let i=0;i<g.frames.length;i++) {
+    if(!active()) throw Error('Đã hủy.');
+    const f=g.frames[i];
+    const previous=f.disposal===3?ctx.getImageData(0,0,g.width,g.height):null;
+    const indices=GifCodec.decode(f.data,f.min,f.w*f.h);
+    patch.width=f.w;patch.height=f.h;
+    const pixels=pc.createImageData(f.w,f.h);
+    let src=0;
+    const rows=[];
+    if(f.interlaced) {
+      for(const [start,step] of [[0,8],[4,8],[2,4],[1,2]]) for(let y=start;y<f.h;y+=step) rows.push(y);
+    }
+    for(let line=0;line<f.h;line++) {
+      const y=f.interlaced?rows[line]:line;
+      for(let x=0;x<f.w;x++) {
+        const index=indices[src++],d=(y*f.w+x)*4,k=index*3;
+        if(index===f.transparent || k+2>=f.colors.length) continue;
+        pixels.data[d]=f.colors[k];pixels.data[d+1]=f.colors[k+1];pixels.data[d+2]=f.colors[k+2];pixels.data[d+3]=255;
+      }
+    }
+    pc.putImageData(pixels,0,0);ctx.drawImage(patch,f.x,f.y);
+    if(picks.has(i)) {
+      sc.clearRect(0,0,side,side);sc.drawImage(full,Math.floor((side-w)/2),Math.floor((side-h)/2),w,h);
+      images.push(sc.getImageData(0,0,side,side).data);delays.push(0);
+    }
+    if(delays.length) delays[delays.length-1]+=f.delay;
+    if(f.disposal===2) {
+      ctx.clearRect(f.x,f.y,f.w,f.h);
+      if(f.transparent<0 && bg) {ctx.fillStyle=bg;ctx.fillRect(f.x,f.y,f.w,f.h);}
+    } else if(previous) ctx.putImageData(previous,0,0);
+    if(i%4===0) {status('Đang đọc khung hình '+(i+1)+' / '+g.frames.length,Math.round(30*(i+1)/g.frames.length));await pause();}
+  }
+  return {w:side,h:side,images,delays};
+}
+function resized(base,w,h,n) {
+  const src=canvas(base.w,base.h),s=src.getContext('2d'),dst=canvas(w,h),d=dst.getContext('2d',{willReadFrequently:true});
+  const images=[],delays=[];
+  for(let j=0;j<n;j++) {
+    const start=Math.floor(j*base.images.length/n),end=Math.floor((j+1)*base.images.length/n);
+    s.putImageData(new ImageData(base.images[start],base.w,base.h),0,0);
+    d.clearRect(0,0,w,h);d.drawImage(src,0,0,w,h);
+    images.push(d.getImageData(0,0,w,h).data);
+    delays.push(base.delays.slice(start,end).reduce((a,b)=>a+b,0));
+  }
+  return {images,delays};
+}
+async function compress(base,active) {
+  let scale=1,n=base.images.length,colors=256,attempt=0;
+  let cacheKey='',cache=null;
+  while(attempt<45) {
+    if(!active()) throw Error('Đã hủy.');
+    const w=Math.max(1,Math.round(base.w*scale)),h=Math.max(1,Math.round(base.h*scale));
+    const key=[w,h,n].join(',');
+    status('Đang nén · lần '+(attempt+1),35+Math.min(60,attempt*2));await pause();
+    if(key!==cacheKey) {cache=resized(base,w,h,n);cacheKey=key;}
+    const bytes=GifCodec.encode(w,h,cache.images,cache.delays,colors);
+    if(bytes.length<LIMIT) return {bytes,w,h,n};
+    attempt++;
+    if(colors>64) colors/=2;
+    else {
+      const factor=Math.min(.88,Math.max(.45,Math.sqrt((LIMIT-1000)/bytes.length)*.94));
+      if(n>2 && attempt%2===0) n=Math.max(2,Math.floor(n*Math.max(.5,factor)));
+      else if(scale>.015) scale*=factor;
+      else if(n>1) n=1;
+      else if(colors>2) colors/=2;
+      else break;
+    }
+  }
+  throw Error('Không thể nén dưới giới hạn. Hãy thử GIF ngắn hơn.');
+}
+async function processFile(file) {
+  if(!file) return;
+  const id=++job,active=()=>id===job;
+  cleanup();
+  if(file.size>50*1024*1024) {status('File vượt giới hạn đọc 50 MB.');return;}
+  try {
+    status('Đang đọc file…',0);
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    if(!active()) return;
+    const g=GifCodec.parse(bytes);
+    beforeUrl=URL.createObjectURL(file);$('before').src=beforeUrl;
+    $('beforeInfo').textContent=size(file.size)+' · '+g.width+'×'+g.height+' · '+g.frames.length+' khung';
+    if(file.size<LIMIT && g.width===g.height && g.width<=128) {
+      showResult(file,file.name,g.width+'×'+g.height+' · '+g.frames.length+' khung');
+      status('GIF đã dưới 256 KB. Có thể tải ngay.');return;
+    }
+    const base=await readFrames(g,active);
+    const result=await compress(base,active);
+    if(!active()) return;
+    showResult(new Blob([result.bytes],{type:'image/gif'}),file.name,result.w+'×'+result.h+' · '+result.n+' khung');
+    status('Đã tạo emoji dưới 256 KB.');
+  } catch(e) {if(active()) status(e.message || 'Không đọc được GIF.');}
+}
+$('file').addEventListener('change',e=>{processFile(e.target.files[0]);e.target.value='';});
+for(const event of ['dragenter','dragover']) $('drop').addEventListener(event,e=>{e.preventDefault();$('drop').classList.add('drag');});
+for(const event of ['dragleave','drop']) $('drop').addEventListener(event,e=>{e.preventDefault();$('drop').classList.remove('drag');});
+$('drop').addEventListener('drop',e=>processFile(e.dataTransfer.files[0]));
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
+
+</script>
+</body>
+</html>

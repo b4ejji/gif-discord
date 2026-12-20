@@ -1,0 +1,11 @@
+const fs=require('node:fs');
+const path=require('node:path');
+const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8');
+let html=read('index.html');
+html=html.replace('<link rel="manifest" href="manifest.webmanifest">','');
+html=html.replace('<link rel="stylesheet" href="style.css">','<style>\n'+read('style.css')+'\n</style>');
+html=html.replace('<script defer src="codec.js"></script>','');
+html=html.replace('<script defer src="app.js"></script>','');
+const scripts=['codec.js','app.js'].map(name=>read(name).replace(/<\/script/gi,'<\\/script')).join('\n');
+html=html.replace('</body>','<script>\n'+scripts+'\n</script>\n</body>');
+fs.writeFileSync(path.join(__dirname,'Nen-GIF.html'),html);
