@@ -3,6 +3,7 @@ const path=require('node:path');
 const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8');
 let html=read('index.html');
 html=html.replace('<link rel="manifest" href="manifest.webmanifest">','');
+html=html.replace('<link rel="apple-touch-icon" href="apple-touch-icon.png">','');
 html=html.replace('<link rel="stylesheet" href="style.css">','<style>\n'+read('style.css')+'\n</style>');
 html=html.replace('<script defer src="codec.js"></script>','');
 html=html.replace('<script defer src="apng.js"></script>','');

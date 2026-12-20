@@ -1,5 +1,5 @@
-const CACHE='gif-discord-v4';
-const ASSETS=['./','./index.html','./style.css','./codec.js','./apng.js','./app.js','./manifest.webmanifest'];
+const CACHE='gif-discord-v5';
+const ASSETS=['./','./index.html','./style.css','./codec.js','./apng.js','./app.js','./manifest.webmanifest','./apple-touch-icon.png','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));
 });
