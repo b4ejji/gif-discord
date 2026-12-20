@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const LIMIT=256000;
-let beforeUrl=null,afterUrl=null,job=0;
+let beforeUrl=null,afterUrl=null,job=0,mode='emoji',currentFile=null;
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
 const size=n=>n.toLocaleString('vi-VN')+' byte ('+(n/1000).toFixed(1)+' KB)';
 function status(text,progress=null) {
@@ -17,18 +17,20 @@ function cleanup() {
   beforeUrl=afterUrl=null;
   $('previews').hidden=true;$('download').hidden=true;
 }
-function showResult(blob,fileName,meta) {
+function showResult(blob,fileName,meta,extension='gif') {
   afterUrl=URL.createObjectURL(blob);
   $('after').src=afterUrl;
   $('afterInfo').textContent=size(blob.size)+' · '+meta;
   $('download').href=afterUrl;
-  $('download').download=fileName.replace(/\.gif$/i,'')+'-nen.gif';
+  $('download').download=fileName.replace(/\.gif$/i,'')+(extension==='png'?'-sticker':'-emoji')+'.'+extension;
+  $('download').textContent=extension==='png'?'Tải sticker APNG':'Tải emoji GIF';
   $('download').hidden=false;$('previews').hidden=false;
 }
-async function readFrames(g,active) {
-  const scale=Math.min(1,128/Math.max(g.width,g.height));
+async function readFrames(g,active,kind) {
+  const target=kind==='sticker'?320:128;
+  const scale=kind==='sticker'?target/Math.max(g.width,g.height):Math.min(1,target/Math.max(g.width,g.height));
   const w=Math.max(1,Math.round(g.width*scale)),h=Math.max(1,Math.round(g.height*scale));
-  const side=Math.max(w,h);
+  const side=kind==='sticker'?320:Math.max(w,h);
   const maxFrames=Math.max(1,Math.min(120,Math.floor(96*1024*1024/(side*side*4))));
   const count=Math.min(g.frames.length,maxFrames);
   const picks=new Set(Array.from({length:count},(_,i)=>Math.floor(i*g.frames.length/count)));
@@ -73,13 +75,15 @@ async function readFrames(g,active) {
   }
   return {w:side,h:side,images,delays};
 }
-function resized(base,w,h,n) {
+function resized(base,w,h,n,contentScale=1) {
   const src=canvas(base.w,base.h),s=src.getContext('2d'),dst=canvas(w,h),d=dst.getContext('2d',{willReadFrequently:true});
   const images=[],delays=[];
   for(let j=0;j<n;j++) {
     const start=Math.floor(j*base.images.length/n),end=Math.floor((j+1)*base.images.length/n);
     s.putImageData(new ImageData(base.images[start],base.w,base.h),0,0);
-    d.clearRect(0,0,w,h);d.drawImage(src,0,0,w,h);
+    d.clearRect(0,0,w,h);
+    const cw=Math.max(1,Math.round(w*contentScale)),ch=Math.max(1,Math.round(h*contentScale));
+    d.drawImage(src,Math.floor((w-cw)/2),Math.floor((h-ch)/2),cw,ch);
     images.push(d.getImageData(0,0,w,h).data);
     delays.push(base.delays.slice(start,end).reduce((a,b)=>a+b,0));
   }
@@ -109,8 +113,27 @@ async function compress(base,active) {
   }
   throw Error('Không thể nén dưới giới hạn. Hãy thử GIF ngắn hơn.');
 }
+async function compressSticker(base,active) {
+  let n=base.images.length,colors=256,scale=1;
+  const minFrames=Math.min(2,n);
+  for(let attempt=0;attempt<36;attempt++) {
+    if(!active()) throw Error('Đã hủy.');
+    status('Đang tạo sticker · lần '+(attempt+1),35+Math.min(60,attempt*2));await pause();
+    const frames=resized(base,320,320,n,scale);
+    const blob=await ApngCodec.encode(320,320,frames.images,frames.delays,colors);
+    if(blob.size<512000) return {blob,n};
+    if(colors>16) colors/=2;
+    else if(n>minFrames) {n=Math.max(minFrames,Math.floor(n*.7));colors=64;}
+    else if(scale>.08) scale*=.75;
+    else if(colors>4) colors/=2;
+    else break;
+  }
+  throw Error('Không thể giữ ảnh động dưới 512 KB. Hãy thử GIF ngắn hơn.');
+}
 async function processFile(file) {
   if(!file) return;
+  currentFile=file;
+  const kind=mode;
   const id=++job,active=()=>id===job;
   cleanup();
   if(file.size>50*1024*1024) {status('File vượt giới hạn đọc 50 MB.');return;}
@@ -121,11 +144,18 @@ async function processFile(file) {
     const g=GifCodec.parse(bytes);
     beforeUrl=URL.createObjectURL(file);$('before').src=beforeUrl;
     $('beforeInfo').textContent=size(file.size)+' · '+g.width+'×'+g.height+' · '+g.frames.length+' khung';
-    if(file.size<LIMIT && g.width===g.height && g.width<=128) {
+    if(kind==='emoji' && file.size<LIMIT && g.width===g.height && g.width<=128) {
       showResult(file,file.name,g.width+'×'+g.height+' · '+g.frames.length+' khung');
       status('GIF đã dưới 256 KB. Có thể tải ngay.');return;
     }
-    const base=await readFrames(g,active);
+    const base=await readFrames(g,active,kind);
+    if(kind==='sticker') {
+      const result=await compressSticker(base,active);
+      if(!active()) return;
+      showResult(result.blob,file.name,'320×320 · '+result.n+' khung','png');
+      status('Đã tạo sticker APNG dưới 512 KB.');
+      return;
+    }
     const result=await compress(base,active);
     if(!active()) return;
     showResult(new Blob([result.bytes],{type:'image/gif'}),file.name,result.w+'×'+result.h+' · '+result.n+' khung');
@@ -136,6 +166,16 @@ $('file').addEventListener('change',e=>{processFile(e.target.files[0]);e.target.
 for(const event of ['dragenter','dragover']) $('drop').addEventListener(event,e=>{e.preventDefault();$('drop').classList.add('drag');});
 for(const event of ['dragleave','drop']) $('drop').addEventListener(event,e=>{e.preventDefault();$('drop').classList.remove('drag');});
 $('drop').addEventListener('drop',e=>processFile(e.dataTransfer.files[0]));
+function setMode(next) {
+  if(mode===next) return;
+  mode=next;
+  $('emojiMode').setAttribute('aria-pressed',String(next==='emoji'));
+  $('stickerMode').setAttribute('aria-pressed',String(next==='sticker'));
+  $('intro').textContent=next==='emoji'?'Chuyển GIF thành emoji động tối đa 128 × 128 px, dưới 256 KB.':'Chuyển GIF thành sticker APNG 320 × 320 px, dưới 512 KB.';
+  if(currentFile) processFile(currentFile);
+}
+$('emojiMode').onclick=()=>setMode('emoji');
+$('stickerMode').onclick=()=>setMode('sticker');
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }

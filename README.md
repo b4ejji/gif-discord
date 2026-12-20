@@ -1,10 +1,10 @@
 # GIF Discord
 
-Ứng dụng web xử lý GIF trên thiết bị. Đầu ra là GIF vuông tối đa 128 × 128 px, dưới 256.000 byte. Ảnh được căn giữa, giữ tỉ lệ và có thể có nền trong suốt. Khi cần, ứng dụng giảm màu, số khung hình hoặc kích thước.
+Ứng dụng web xử lý GIF trên thiết bị. Chọn Emoji để xuất GIF vuông tối đa 128 × 128 px, dưới 256.000 byte. Chọn Sticker để xuất APNG đúng 320 × 320 px, dưới 512.000 byte. Ảnh được căn giữa, giữ tỉ lệ và có thể có nền trong suốt. Khi cần, ứng dụng giảm màu, số khung hình hoặc kích thước nội dung.
 
 ## Safari iPhone
 
-Đưa các file `index.html`, `style.css`, `codec.js`, `app.js`, `manifest.webmanifest` và `sw.js` vào cùng một thư mục trên GitHub Pages. Mở URL HTTPS của trang bằng Safari, chọn Chia sẻ → Thêm vào Màn hình chính để dùng như ứng dụng. Trang có thể dùng offline sau khi tải và lưu bộ nhớ đệm thành công.
+Đưa các file `index.html`, `style.css`, `codec.js`, `apng.js`, `app.js`, `manifest.webmanifest` và `sw.js` vào cùng một thư mục trên GitHub Pages. Mở URL HTTPS của trang bằng Safari, chọn Chia sẻ → Thêm vào Màn hình chính để dùng như ứng dụng. Trang có thể dùng offline sau khi tải và lưu bộ nhớ đệm thành công.
 
 Không có icon tùy chỉnh trong giao diện hoặc manifest. iOS có thể tự tạo hình đại diện cho mục trên Màn hình chính.
 

@@ -156,6 +156,6 @@ const GifCodec = (() => {
     }
     put(0x3b);return Uint8Array.from(out);
   }
-  return {parse,decode,encode,lzw};
+  return {parse,decode,encode,lzw,quantize};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=GifCodec;
